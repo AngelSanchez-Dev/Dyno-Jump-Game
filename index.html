@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DYNO JUMP</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #07080f;
+    --panel:     #0d0f1a;
+    --cyan:      #00f5d4;
+    --pink:      #ff2d78;
+    --yellow:    #ffe156;
+    --dim:       #1a1d2e;
+    --text:      #c8cfe8;
+    --muted:     #3a3f5c;
+    --ground:    #00f5d4;
+    --dino:      #00f5d4;
+    --obs:       #ff2d78;
+    --cloud:     #1e2238;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Orbitron', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,0,0,0.08) 3px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* ── Wrapper ── */
+  #wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    width: 800px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 4px;
+  }
+
+  #title-text {
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: var(--cyan);
+    text-shadow: 0 0 10px var(--cyan), 0 0 30px var(--cyan);
+  }
+
+  #score-display {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 18px;
+    color: var(--yellow);
+    text-shadow: 0 0 8px var(--yellow);
+    letter-spacing: 3px;
+  }
+
+  #hi-display {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  /* ── Canvas container ── */
+  #canvas-wrap {
+    position: relative;
+    border: 1px solid var(--muted);
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px #0d0f1a,
+      0 0 20px rgba(0,245,212,0.08),
+      0 0 60px rgba(0,245,212,0.04);
+  }
+
+  canvas {
+    display: block;
+    background: var(--bg);
+  }
+
+  /* ── Overlay screens ── */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(7,8,15,0.88);
+    backdrop-filter: blur(2px);
+  }
+
+  .overlay.hidden { display: none; }
+
+  .overlay h2 {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: var(--cyan);
+    text-shadow: 0 0 16px var(--cyan), 0 0 40px var(--cyan);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  .overlay .sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    color: var(--text);
+    letter-spacing: 3px;
+    opacity: 0.7;
+  }
+
+  .overlay .final-score {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 22px;
+    color: var(--yellow);
+    text-shadow: 0 0 10px var(--yellow);
+    letter-spacing: 4px;
+    margin-top: 8px;
+  }
+
+  .overlay .hint {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    margin-top: 4px;
+    animation: blink 1.2s step-end infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50%      { opacity: 0.6; }
+  }
+
+  @keyframes blink {
+    0%,100% { opacity: 1; }
+    50%      { opacity: 0; }
+  }
+
+  /* ── Speed bar ── */
+  #speed-wrap {
+    width: 800px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #speed-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    width: 60px;
+  }
+
+  #speed-bar-bg {
+    flex: 1;
+    height: 3px;
+    background: var(--dim);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #speed-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--pink));
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.3s ease;
+    box-shadow: 0 0 6px var(--cyan);
+  }
+
+  #speed-val {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--cyan);
+    width: 40px;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+
+<div id="wrapper">
+
+  <!-- HUD -->
+  <div id="hud">
+    <span id="title-text">DYNO JUMP</span>
+    <span id="hi-display">HI: <span id="hi">00000</span></span>
+    <span id="score-display"><span id="score">00000</span></span>
+  </div>
+
+  <!-- Canvas -->
+  <div id="canvas-wrap">
+    <canvas id="c" width="800" height="220"></canvas>
+
+    <!-- Start screen -->
+    <div class="overlay" id="screen-start">
+      <h2>DYNO JUMP</h2>
+      <p class="sub">AVOID THE OBSTACLES</p>
+      <p class="hint">[ SPACE / ↑ / TAP ] TO START</p>
+    </div>
+
+    <!-- Game over screen -->
+    <div class="overlay hidden" id="screen-over">
+      <h2>GAME OVER</h2>
+      <p class="final-score">SCORE: <span id="final-score">0</span></p>
+      <p class="hint">[ SPACE / ↑ / TAP ] TO RESTART</p>
+    </div>
+  </div>
+
+  <!-- Speed bar -->
+  <div id="speed-wrap">
+    <span id="speed-label">SPEED</span>
+    <div id="speed-bar-bg"><div id="speed-bar-fill"></div></div>
+    <span id="speed-val">1.0x</span>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  CONSTANTS
+// ─────────────────────────────────────────────
+const W = 800, H = 220;
+const GROUND_Y   = 170;
+const DINO_X     = 80;
+const GRAVITY    = 0.55;
+const JUMP_V     = -12.5;
+const DOUBLE_JUMP_V = -11;
+const BASE_SPEED = 5;
+const MAX_SPEED  = 14;
+const SPEED_INC  = 0.0008;
+
+// Colors
+const C = {
+  bg:     '#07080f',
+  cyan:   '#00f5d4',
+  pink:   '#ff2d78',
+  yellow: '#ffe156',
+  dim:    '#1a1d2e',
+  muted:  '#3a3f5c',
+  text:   '#c8cfe8',
+  ground: '#00f5d4',
+};
+
+// ─────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+let state   = 'start';  // start | running | over
+let score   = 0;
+let hi      = 0;
+let speed   = BASE_SPEED;
+let frame   = 0;
+let raf     = null;
+
+// Dino
+const dino = {
+  x: DINO_X, y: GROUND_Y,
+  w: 30, h: 36,
+  vy: 0,
+  onGround: true,
+  jumps: 0,        // 0 = can jump, 1 = can double jump, 2 = no more
+  legPhase: 0,
+  dead: false,
+  flash: 0,
+};
+
+// Obstacles
+let obstacles = [];
+let obsTimer  = 0;
+let obsInterval = 90;
+
+// Clouds (parallax)
+let clouds = [];
+
+// Particles
+let particles = [];
+
+// Stars
+const stars = Array.from({length: 60}, () => ({
+  x: Math.random() * W,
+  y: Math.random() * (GROUND_Y - 40),
+  r: Math.random() * 1.2 + 0.3,
+  alpha: Math.random() * 0.5 + 0.2,
+  twinkle: Math.random() * Math.PI * 2,
+}));
+
+// Ground tiles
+let groundOffset = 0;
+
+// ─────────────────────────────────────────────
+//  HELPERS
+// ─────────────────────────────────────────────
+function pad(n, d = 5) { return String(Math.floor(n)).padStart(d, '0'); }
+
+function setScore(v) {
+  score = v;
+  document.getElementById('score').textContent = pad(score);
+  if (score > hi) {
+    hi = score;
+    document.getElementById('hi').textContent = pad(hi);
+  }
+}
+
+function updateSpeedBar() {
+  const pct = Math.min(((speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED)) * 100, 100);
+  document.getElementById('speed-bar-fill').style.width = pct + '%';
+  document.getElementById('speed-val').textContent = speed.toFixed(1) + 'x';
+}
+
+// ─────────────────────────────────────────────
+//  SPAWN
+// ─────────────────────────────────────────────
+function spawnCloud() {
+  clouds.push({
+    x: W + 60,
+    y: 20 + Math.random() * 60,
+    w: 60 + Math.random() * 60,
+    h: 18 + Math.random() * 12,
+    spd: 0.6 + Math.random() * 0.6,
+  });
+}
+
+function spawnObstacle() {
+  const roll = Math.random();
+  // Three types: short cactus, tall cactus, double cactus
+  if (roll < 0.40) {
+    // Short
+    obstacles.push({ x: W + 10, y: GROUND_Y + 6, w: 18, h: 30, type: 'short' });
+  } else if (roll < 0.75) {
+    // Tall
+    obstacles.push({ x: W + 10, y: GROUND_Y - 8, w: 16, h: 44, type: 'tall' });
+  } else {
+    // Double
+    obstacles.push({ x: W + 10, y: GROUND_Y + 6, w: 14, h: 30, type: 'short' });
+    obstacles.push({ x: W + 34, y: GROUND_Y + 2, w: 14, h: 34, type: 'short2' });
+  }
+}
+
+function spawnParticle(x, y, color) {
+  for (let i = 0; i < 8; i++) {
+    const angle = (Math.PI * 2 / 8) * i + Math.random() * 0.5;
+    const spd   = 1.5 + Math.random() * 3;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd - 2,
+      alpha: 1,
+      color,
+      r: 2 + Math.random() * 2,
+    });
+  }
+}
+
+// ─────────────────────────────────────────────
+//  RESET
+// ─────────────────────────────────────────────
+function resetGame() {
+  score        = 0;
+  speed        = BASE_SPEED;
+  frame        = 0;
+  obstacles    = [];
+  clouds       = [];
+  particles    = [];
+  obsTimer     = 0;
+  obsInterval  = 90;
+  groundOffset = 0;
+
+  dino.y        = GROUND_Y;
+  dino.vy       = 0;
+  dino.onGround = true;
+  dino.jumps    = 0;
+  dino.legPhase = 0;
+  dino.dead     = false;
+  dino.flash    = 0;
+
+  // Seed clouds
+  for (let i = 0; i < 4; i++) {
+    clouds.push({
+      x: Math.random() * W,
+      y: 20 + Math.random() * 60,
+      w: 60 + Math.random() * 60,
+      h: 18 + Math.random() * 12,
+      spd: 0.6 + Math.random() * 0.6,
+    });
+  }
+
+  setScore(0);
+  updateSpeedBar();
+}
+
+// ─────────────────────────────────────────────
+//  JUMP
+// ─────────────────────────────────────────────
+function jump() {
+  if (state === 'start') {
+    startGame(); return;
+  }
+  if (state === 'over') {
+    restartGame(); return;
+  }
+  if (dino.onGround) {
+    dino.vy       = JUMP_V;
+    dino.onGround = false;
+    dino.jumps    = 1;
+  } else if (dino.jumps === 1) {
+    // Double jump
+    dino.vy    = DOUBLE_JUMP_V;
+    dino.jumps = 2;
+    spawnParticle(dino.x + dino.w / 2, dino.y + dino.h, C.cyan);
+  }
+}
+
+// ─────────────────────────────────────────────
+//  GAME FLOW
+// ─────────────────────────────────────────────
+function startGame() {
+  document.getElementById('screen-start').classList.add('hidden');
+  state = 'running';
+  resetGame();
+  loop();
+}
+
+function restartGame() {
+  document.getElementById('screen-over').classList.add('hidden');
+  state = 'running';
+  resetGame();
+  if (raf) cancelAnimationFrame(raf);
+  loop();
+}
+
+function gameOver() {
+  state     = 'over';
+  dino.dead = true;
+  dino.flash = 20;
+  spawnParticle(dino.x + dino.w / 2, dino.y + dino.h / 2, C.pink);
+
+  document.getElementById('final-score').textContent = pad(score);
+  document.getElementById('screen-over').classList.remove('hidden');
+}
+
+// ─────────────────────────────────────────────
+//  COLLISION
+// ─────────────────────────────────────────────
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  const margin = 5; // forgiveness margin
+  return ax + margin < bx + bw - margin &&
+         ax + aw - margin > bx + margin &&
+         ay + margin < by + bh - margin &&
+         ay + ah - margin > by + margin;
+}
+
+// ─────────────────────────────────────────────
+//  DRAW HELPERS
+// ─────────────────────────────────────────────
+function glow(color, blur = 12) {
+  ctx.shadowColor = color;
+  ctx.shadowBlur  = blur;
+}
+function noGlow() {
+  ctx.shadowBlur = 0;
+}
+
+function drawDino() {
+  if (dino.dead && dino.flash % 4 < 2) return;
+
+  const x = dino.x, y = dino.y, w = dino.w, h = dino.h;
+  const col = dino.dead ? C.pink : C.cyan;
+
+  glow(col, 16);
+  ctx.strokeStyle = col;
+  ctx.lineWidth   = 2;
+
+  // Body
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h * 0.62, 4);
+  ctx.stroke();
+
+  // Head
+  ctx.beginPath();
+  ctx.roundRect(x + w * 0.5, y - h * 0.30, w * 0.55, h * 0.35, 4);
+  ctx.stroke();
+
+  // Eye
+  ctx.fillStyle = col;
+  glow(col, 20);
+  ctx.beginPath();
+  ctx.arc(x + w * 0.88, y - h * 0.20, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tail
+  ctx.beginPath();
+  ctx.moveTo(x, y + h * 0.15);
+  ctx.quadraticCurveTo(x - 14, y + h * 0.05, x - 10, y + h * 0.40);
+  ctx.stroke();
+
+  // Legs (animated on ground)
+  const lp = dino.legPhase;
+  const l1 = dino.onGround ? Math.sin(lp) * 6 : 0;
+  const l2 = dino.onGround ? Math.sin(lp + Math.PI) * 6 : 0;
+
+  ctx.lineWidth = 3;
+  // Leg 1
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.25, y + h * 0.60);
+  ctx.lineTo(x + w * 0.20 + l1, y + h + 4);
+  ctx.stroke();
+  // Leg 2
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.60, y + h * 0.60);
+  ctx.lineTo(x + w * 0.55 + l2, y + h + 4);
+  ctx.stroke();
+
+  // Arms
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.45, y + h * 0.20);
+  ctx.lineTo(x + w * 0.10, y + h * 0.35);
+  ctx.stroke();
+
+  noGlow();
+}
+
+function drawObstacle(obs) {
+  glow(C.pink, 14);
+  ctx.strokeStyle = C.pink;
+  ctx.lineWidth   = 2;
+
+  // Main spike
+  const cx = obs.x + obs.w / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, obs.y - obs.h);
+  ctx.lineTo(obs.x, obs.y);
+  ctx.lineTo(obs.x + obs.w, obs.y);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Inner glow fill
+  ctx.fillStyle = 'rgba(255,45,120,0.10)';
+  ctx.fill();
+
+  // Side spikes for tall
+  if (obs.type === 'tall') {
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, obs.y - obs.h * 0.55);
+    ctx.lineTo(obs.x - 6, obs.y - 4);
+    ctx.lineTo(obs.x + 4, obs.y - 4);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx + 8, obs.y - obs.h * 0.55);
+    ctx.lineTo(obs.x + obs.w + 6, obs.y - 4);
+    ctx.lineTo(obs.x + obs.w - 4, obs.y - 4);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  noGlow();
+}
+
+function drawCloud(cloud) {
+  ctx.fillStyle = C.dim;
+  ctx.beginPath();
+  ctx.roundRect(cloud.x, cloud.y, cloud.w, cloud.h, cloud.h / 2);
+  ctx.fill();
+
+  // Glint
+  ctx.fillStyle = 'rgba(0,245,212,0.04)';
+  ctx.beginPath();
+  ctx.roundRect(cloud.x + 6, cloud.y + 4, cloud.w * 0.5, cloud.h * 0.35, 4);
+  ctx.fill();
+}
+
+function drawGround() {
+  // Main line
+  glow(C.ground, 8);
+  ctx.strokeStyle = C.ground;
+  ctx.lineWidth   = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + dino.h + 4);
+  ctx.lineTo(W, GROUND_Y + dino.h + 4);
+  ctx.stroke();
+
+  // Dashes
+  ctx.strokeStyle = 'rgba(0,245,212,0.25)';
+  ctx.lineWidth   = 1;
+  ctx.setLineDash([12, 20]);
+  ctx.lineDashOffset = -groundOffset;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + dino.h + 10);
+  ctx.lineTo(W, GROUND_Y + dino.h + 10);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  noGlow();
+}
+
+function drawStars() {
+  stars.forEach(s => {
+    s.twinkle += 0.02;
+    const a = s.alpha * (0.5 + 0.5 * Math.sin(s.twinkle));
+    ctx.fillStyle = `rgba(200,207,232,${a})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.alpha;
+    glow(p.color, 8);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    noGlow();
+  });
+  ctx.globalAlpha = 1;
+}
+
+// Score milestone flash
+let milestoneFlash = 0;
+
+function drawMilestoneFlash() {
+  if (milestoneFlash > 0) {
+    ctx.fillStyle = `rgba(0,245,212,${milestoneFlash / 30 * 0.08})`;
+    ctx.fillRect(0, 0, W, H);
+    milestoneFlash--;
+  }
+}
+
+// ─────────────────────────────────────────────
+//  UPDATE
+// ─────────────────────────────────────────────
+function update() {
+  frame++;
+
+  // Speed ramp
+  speed = Math.min(BASE_SPEED + frame * SPEED_INC, MAX_SPEED);
+  updateSpeedBar();
+
+  // Score
+  const newScore = score + speed * 0.04;
+  if (Math.floor(newScore / 100) > Math.floor(score / 100)) {
+    milestoneFlash = 30;
+  }
+  setScore(newScore);
+
+  // Ground
+  groundOffset = (groundOffset + speed) % 32;
+
+  // Dino physics
+  if (!dino.onGround) {
+    dino.vy += GRAVITY;
+    dino.y  += dino.vy;
+    if (dino.y >= GROUND_Y) {
+      dino.y        = GROUND_Y;
+      dino.vy       = 0;
+      dino.onGround = true;
+      dino.jumps    = 0;
+    }
+  } else {
+    dino.legPhase += 0.25 * (speed / BASE_SPEED);
+  }
+
+  if (dino.flash > 0) dino.flash--;
+
+  // Clouds
+  if (frame % 80 === 0) spawnCloud();
+  clouds.forEach(c => c.x -= c.spd);
+  clouds = clouds.filter(c => c.x > -120);
+
+  // Stars parallax (very slow)
+  stars.forEach(s => {
+    s.x -= 0.15;
+    if (s.x < 0) s.x = W;
+  });
+
+  // Obstacles
+  obsTimer++;
+  if (obsTimer >= obsInterval) {
+    obsTimer = 0;
+    obsInterval = Math.max(45, 90 - (speed - BASE_SPEED) * 4 + Math.random() * 30);
+    spawnObstacle();
+  }
+  obstacles.forEach(o => o.x -= speed);
+  obstacles = obstacles.filter(o => o.x > -60);
+
+  // Collision
+  for (const obs of obstacles) {
+    if (rectsOverlap(dino.x, dino.y, dino.w, dino.h,
+                     obs.x, obs.y - obs.h, obs.w, obs.h)) {
+      gameOver();
+      return;
+    }
+  }
+
+  // Particles
+  particles.forEach(p => {
+    p.x     += p.vx;
+    p.y     += p.vy;
+    p.vy    += 0.12;
+    p.alpha -= 0.035;
+  });
+  particles = particles.filter(p => p.alpha > 0);
+}
+
+// ─────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Background gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#07080f');
+  grad.addColorStop(1, '#0c0e1a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawMilestoneFlash();
+  drawStars();
+  clouds.forEach(drawCloud);
+  drawGround();
+  obstacles.forEach(drawObstacle);
+  drawDino();
+  drawParticles();
+}
+
+// ─────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────
+function loop() {
+  if (state !== 'running') return;
+  update();
+  draw();
+  raf = requestAnimationFrame(loop);
+}
+
+// ─────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    jump();
+  }
+});
+
+canvas.addEventListener('click', jump);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); jump(); }, { passive: false });
+
+// ─────────────────────────────────────────────
+//  INITIAL DRAW (idle screen)
+// ─────────────────────────────────────────────
+(function idleDraw() {
+  ctx.clearRect(0, 0, W, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#07080f');
+  grad.addColorStop(1, '#0c0e1a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw static stars
+  stars.forEach(s => {
+    ctx.fillStyle = `rgba(200,207,232,${s.alpha})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  drawGround();
+
+  // Static dino
+  dino.y = GROUND_Y;
+  drawDino();
+})();
+</script>
+</body>
+</html>
